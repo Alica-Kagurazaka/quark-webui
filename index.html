@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quark Pan</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='8' fill='%232F55D4'/%3E%3Cpath d='M8 15.5 12 19.5 20 10' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/fonts/plex.css">
+<style>
+  :root {
+    --bg: #F5F6F8; --panel: #FFFFFF; --sub: #FAFBFC; --line: #E4E7EC; --row: #E9ECF0; --field: #D5DAE1;
+    --text: #15191F; --muted: #5B6472; --accent: #2F55D4; --accent-hover: #2446B8; --on-accent: #FFFFFF;
+    --tint: #EEF2FD; --tint-2: #E7ECFB; --step: #F5F6F8; --danger: #B42318; --backdrop: rgba(15, 20, 30, .45);
+    /* The system's fonts, or IBM Plex when `quark.bat fonts` has installed it (optional): Plex Sans,
+       Plex Sans SC for Chinese, Plex Mono. Chinese falls back to the system's Chinese fonts. */
+    --sans: "IBM Plex Sans", "IBM Plex Sans SC", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Consolas, "IBM Plex Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111418; --panel: #191D23; --sub: #1E232A; --line: #2B313A; --row: #262B33; --field: #39414C;
+      --text: #E6E9EE; --muted: #9AA3AF; --accent: #6C8DF5; --accent-hover: #86A1F7; --on-accent: #0D1120;
+      --tint: #1F2945; --tint-2: #24304F; --step: #21262D; --danger: #F97066; --backdrop: rgba(0, 0, 0, .6);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+         font: 14px/1.5 var(--sans); }
+  h1, h2 { font-weight: 600; margin: 0; letter-spacing: -.01em; }
+  a, .link { color: var(--accent); }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  svg { flex: none; }
+
+  /* buttons */
+  .btn { height: 44px; padding: 0 16px; border: 1px solid var(--field); border-radius: 10px; background: var(--panel);
+         font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+         color: var(--text); text-decoration: none; }
+  .btn:hover:not(:disabled) { background: var(--sub); }
+  .btn.primary { border: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; padding: 0 18px; }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn:disabled { cursor: default; background: var(--step); color: var(--muted); border: 1px solid var(--field); }
+  .btn.small { height: 36px; padding: 0 12px; font-size: 13px; border-radius: 8px; }
+  .btn.icon { width: 44px; padding: 0; }
+  .btn.icon.small { width: 36px; }
+  .link { border: 0; background: none; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+  /* top bar */
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 14px 24px;
+           display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-right: 8px; }
+  .brand h1 { font-size: 18px; }
+  #settingsBtn { margin-left: auto; }
+  #linkForm { flex: 999 1 520px; display: flex; flex-wrap: wrap; gap: 8px; max-width: 820px; }
+  .field { height: 44px; border: 1px solid var(--field); border-radius: 10px; background: var(--sub); }
+  .field:focus-within { border-color: var(--accent); }
+  .url { flex: 999 1 320px; display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+  .url input { flex: 1; min-width: 0; border: 0; background: none; outline: none; }
+  #passcode { width: 110px; padding: 0 12px; outline: none; }
+  .account { display: flex; align-items: center; gap: 10px; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--tint-2); color: var(--accent);
+            display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+  .who { font-size: 13px; line-height: 1.3; }
+  .who b { display: block; font-weight: 500; }
+  .who span { color: var(--muted); }
+
+  /* panes */
+  main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 24px;
+         display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; }
+  section { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+            display: flex; flex-direction: column; overflow: hidden; min-height: 520px; }
+  /* Fixed-height panes: the file lists scroll inside them instead of stretching the page. */
+  #src, #drive, #downloads { height: max(520px, calc(100dvh - 125px)); }
+  #src { flex: 999 1 440px; }
+  #drive { flex: 1 1 360px; }
+  #downloads { flex: 1 1 320px; }
+  .dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center;
+        padding: 12px 20px; border-top: 1px solid var(--row); }
+  .dl-name { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 500; }
+  .dl-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dl-meta { grid-column: 1; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .dl-meta.error { color: var(--danger); }
+  .dl-actions { grid-column: 2; grid-row: 1 / span 3; display: flex; justify-content: flex-end; gap: 8px; width: 80px; }
+  .bar { grid-column: 1; height: 6px; border-radius: 3px; background: var(--row); overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s; }
+  .bar.complete > div { background: #2E9E5B; }
+  .bar.error > div { background: var(--danger); }
+  .pane-head { padding: 16px 20px 12px; display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+  .pane-head > div { flex: 1; min-width: 200px; }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .pane-head h2 { font-size: 20px; margin-top: 4px; overflow-wrap: anywhere; }
+  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .crumbs .here { color: var(--text); font-weight: 500; }
+  #srcCrumbs { padding-top: 22px; }
+  #driveCrumbs { padding: 0 20px 12px; }
+  .list { flex: 1; min-height: 0; overflow: auto; }
+  .empty { padding: 56px 24px; text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .empty.error { color: var(--danger); }
+  .empty p { margin: 0; line-height: 1.55; }
+  .pane-foot { border-top: 1px solid var(--line); padding: 12px 20px; background: var(--sub);
+               display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .count { font-size: 14px; }
+  .count b { font-weight: 600; }
+  .count span, .muted { color: var(--muted); }
+  .dest { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: auto; }
+  .dest b { color: var(--text); font-weight: 500; }
+
+  /* tables */
+  .t { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+  .t th, .t td { border-bottom: 1px solid var(--row); padding: 0 16px; height: 44px; text-align: left; white-space: nowrap; }
+  .t th { height: 36px; font-size: 12px; font-weight: 500; color: var(--muted); background: var(--sub); position: sticky; top: 0; z-index: 1; }
+  .t tbody tr:last-child td { border-bottom: 0; }
+  .t tbody tr:hover td { background: var(--sub); }
+  .t tr.sel td { background: var(--tint); }
+  .t td.name { width: 100%; min-width: 180px; white-space: normal; }
+  @media (max-width: 640px) { .t .date { display: none; } .t th, .t td { padding: 0 10px; } }
+  .t .num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .t .date { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .t input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; vertical-align: middle; }
+  .item { display: inline-flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+  button.item { border: 0; background: none; padding: 4px 0; cursor: pointer; color: var(--text); font-weight: 500; text-align: left; }
+  button.item:hover { color: var(--accent); }
+
+  /* dialog */
+  dialog { border: 0; border-radius: 16px; padding: 32px; width: min(520px, calc(100vw - 32px)); background: var(--panel); color: var(--text);
+           box-shadow: 0 24px 60px rgba(15, 20, 30, .28); }
+  dialog::backdrop { background: var(--backdrop); }
+  .dlg { display: flex; flex-direction: column; gap: 20px; }
+  .dlg h2 { font-size: 24px; }
+  .dlg p { margin: 8px 0 0; color: var(--muted); line-height: 1.55; }
+  .steps { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .steps li { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--step);
+              font-size: 13px; line-height: 1.4; color: var(--muted); }
+  .steps .dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600;
+                background: var(--panel); box-shadow: inset 0 0 0 1.5px var(--field); color: var(--muted); }
+  #cookieStatus { margin: 0; font-size: 13px; color: var(--muted); }
+  #cookieStatus.error { color: var(--danger); }
+  .or { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .paste { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--muted); }
+  .paste textarea { width: 100%; height: 96px; resize: vertical; padding: 8px 10px; border: 1px solid var(--field); border-radius: 8px;
+                    background: var(--sub); font: 12px/1.4 var(--mono); color: var(--text); }
+  .paste code { font-size: 12px; }
+  .dlg-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+  .dlg .status { margin: 0; min-height: 1.4em; font-size: 13px; color: var(--muted); }
+  .dlg .status.error { color: var(--danger); }
+  input.text { width: 100%; padding: 0 12px; outline: none; }
+  input.text:focus { border-color: var(--accent); }
+  .btn.danger { border: 0; background: var(--danger); color: #fff; font-weight: 600; }
+  .folders { height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .folders button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0;
+                    border-bottom: 1px solid var(--row); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .folders button:hover { background: var(--sub); color: var(--accent); }
+  .folders .empty { padding: 40px 16px; }
+  .tools { padding: 0 20px 12px; }
+  .head-actions { display: flex; gap: 8px; }
+  #drive .pane-head > div { min-width: 0; }
+  #drive .pane-foot { gap: 8px; }
+  #driveFilter { height: 36px; }
+  .t th button.sort { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+  .t th button.sort:hover { color: var(--text); }
+  .dest .link { color: var(--text); font-weight: 500; text-decoration-color: var(--field); }
+
+  #loginBanner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between;
+                 padding: 12px 16px; border-radius: 12px; flex: 1 1 100%;
+                 background: var(--tint-2); color: var(--text); border: 1px solid var(--accent); }
+  /* download settings and options */
+  .split { display: inline-flex; }
+  .split > .btn:first-child { border-radius: 10px 0 0 10px; }
+  .split > .more { width: 36px; padding: 0; border-radius: 0 10px 10px 0; border-left: 1px solid rgba(255, 255, 255, .35); }
+  fieldset.set, details.set { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 16px 0 0; min-width: 0;
+                              display: flex; flex-direction: column; gap: 10px; }
+  .set legend { float: left; width: 100%; padding: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em;
+                text-transform: uppercase; color: var(--muted); }
+  details.set { display: block; }
+  .set summary { cursor: pointer; font-weight: 500; }
+  .ck { display: flex; gap: 10px; align-items: flex-start; }
+  .ck input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); }
+  .hint { display: block; font-size: 13px; color: var(--muted); }
+  .num-row { display: flex; align-items: center; gap: 12px; }
+  .num-row label { flex: 1; }
+  .num-row input { flex: none; width: 96px; }
+  .pathrow { display: flex; gap: 8px; }
+  .pathrow input { flex: 1; min-width: 0; font: 13px var(--mono); }
+  .adv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin-top: 12px; }
+  .adv label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .recent button { max-width: 100%; padding: 6px 12px; border: 1px solid var(--field); border-radius: 999px; background: var(--sub);
+                   color: var(--text); font: 12px var(--mono); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .recent button:hover { border-color: var(--accent); color: var(--accent); }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); max-width: min(560px, 90vw);
+           background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px;
+           box-shadow: 0 8px 24px rgba(0, 0, 0, .2); display: none; z-index: 10; }
+  #toast.err { background: var(--danger); color: #fff; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="var(--accent)"></rect><path d="M8 15.5 12 19.5 20 10" fill="none" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+    <h1>Quark Pan</h1>
+  </div>
+  <form id="linkForm">
+    <label for="linkUrl" class="vh">Share link</label>
+    <div class="field url">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="color: var(--muted)"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg>
+      <input id="linkUrl" type="text" placeholder="Share link, or the whole text Quark gives when sharing" required autocomplete="off">
+    </div>
+    <label for="passcode" class="vh">Passcode</label>
+    <input id="passcode" class="field" type="text" placeholder="Passcode" autocomplete="off">
+    <button class="btn primary" type="submit" id="openBtn">Open link</button>
+  </form>
+  <button class="btn icon" id="settingsBtn" type="button" aria-label="Download settings" title="Download settings">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg>
+  </button>
+  <div class="account">
+    <div class="avatar" id="avatar" aria-hidden="true" hidden></div>
+    <div class="who"><b id="whoName">Not signed in</b><span id="whoState">Log in to save or download</span></div>
+    <button class="btn small" id="loginBtn" type="button">Log in</button>
+  </div>
+</header>
+
+<main>
+  <div id="loginBanner" role="alert" hidden>
+    <span id="loginBannerText"></span>
+    <button class="btn small primary" type="button" id="loginBannerBtn">Log in again</button>
+  </div>
+  <section id="src" aria-labelledby="srcTitle">
+    <div class="pane-head">
+      <div>
+        <div class="eyebrow">Shared with you</div>
+        <h2 id="srcTitle">No share open</h2>
+      </div>
+      <nav class="crumbs" id="srcCrumbs" aria-label="Share path"></nav>
+    </div>
+    <div class="list" id="srcList"></div>
+    <div class="pane-foot">
+      <div class="count" id="srcCount" aria-live="polite"><b>0 selected</b></div>
+      <div class="dest">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+        Into <button type="button" class="link" id="destBtn" title="Choose the folder shared files are saved into"><span id="destPath">My Drive</span></button>
+      </div>
+      <button class="btn" id="saveBtn" type="button" disabled>Save to drive</button>
+      <span class="split">
+        <button class="btn primary" id="dlShareBtn" type="button" disabled title="Saves the files to your drive first, then downloads them">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"></path></svg>
+          <span>Save &amp; download</span>
+        </button>
+        <button class="btn primary more" id="dlShareMore" type="button" disabled aria-label="Save &amp; download to another folder" title="Save &amp; download to another folder">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </span>
+    </div>
+  </section>
+
+  <section id="drive" aria-labelledby="driveTitle">
+    <div class="pane-head">
+      <div>
+        <div class="eyebrow">Your drive</div>
+        <h2 id="driveTitle">My Drive</h2>
+      </div>
+      <span class="head-actions">
+      <button class="btn icon" id="newFolderBtn" type="button" aria-label="New folder" title="New folder">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M12 10.5v5M9.5 13h5"></path></svg>
+      </button>
+      <button class="btn icon" id="refreshBtn" type="button" aria-label="Refresh">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"></path></svg>
+      </button>
+      </span>
+    </div>
+    <nav class="crumbs" id="driveCrumbs" aria-label="Drive path"></nav>
+    <div class="tools">
+      <label for="driveFilter" class="vh">Filter this folder</label>
+      <input id="driveFilter" class="field text" type="search" placeholder="Filter this folder" autocomplete="off">
+    </div>
+    <div class="list" id="driveList"></div>
+    <div class="pane-foot">
+      <div class="count" id="driveCount" aria-live="polite"><b>0 selected</b></div>
+      <span style="margin-left: auto"></span>
+      <button class="btn icon small" id="renameBtn" type="button" disabled aria-label="Rename" title="Rename">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5l-4-4L4 16z"></path><path d="M13 7l4 4"></path></svg>
+      </button>
+      <button class="btn icon small" id="moveBtn" type="button" disabled aria-label="Move to another folder" title="Move to another folder">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><path d="M9 13h6M12.5 10.5 15 13l-2.5 2.5"></path></svg>
+      </button>
+      <button class="btn icon small" id="deleteBtn" type="button" disabled aria-label="Delete" title="Delete">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg>
+      </button>
+      <button class="btn small" id="dlDriveBtn" type="button" disabled>Download</button>
+    </div>
+  </section>
+  <section id="downloads" aria-labelledby="dlTitle" hidden>
+    <div class="pane-head">
+      <div>
+        <div class="eyebrow">Downloads · aria2</div>
+        <h2 id="dlTitle">Downloads</h2>
+      </div>
+    </div>
+    <div class="list" id="dlList" aria-live="polite"></div>
+    <div class="pane-foot">
+      <span class="muted" id="dlDir" style="flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"></span>
+      <button class="btn small" id="dlOpen" type="button">Open folder</button>
+      <button class="btn small" id="dlClear" type="button">Clear finished</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="nameDlg" aria-labelledby="nameTitle">
+  <form class="dlg" id="nameForm">
+    <h2 id="nameTitle"></h2>
+    <label for="nameInput" class="vh">Name</label>
+    <input id="nameInput" class="field text" autocomplete="off" required>
+    <p class="status" id="nameStatus" role="status"></p>
+    <div class="dlg-foot">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn primary" type="submit" id="nameOk"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirmDlg" aria-labelledby="confirmTitle">
+  <div class="dlg">
+    <div><h2 id="confirmTitle"></h2><p id="confirmText"></p></div>
+    <p class="status" id="confirmStatus" role="status"></p>
+    <div class="dlg-foot">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn danger" type="button" id="confirmOk"></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="folderDlg" aria-labelledby="folderTitle">
+  <div class="dlg">
+    <h2 id="folderTitle"></h2>
+    <nav class="crumbs" id="folderCrumbs" aria-label="Folder path"></nav>
+    <div class="folders" id="folderList"></div>
+    <p class="status" id="folderStatus" role="status"></p>
+    <div class="dlg-foot">
+      <button class="btn" type="button" id="folderNew" style="margin-right: auto">New folder</button>
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn primary" type="button" id="folderOk"></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="loginDlg" aria-labelledby="loginTitle">
+  <div class="dlg">
+    <div>
+      <h2 id="loginTitle">Log in to Quark</h2>
+      <p>Quark has no API token, so this tool uses your login cookie. It is saved only on this computer.</p>
+    </div>
+    <ol class="steps">
+      <li><span class="dot">1</span><span>Log in at pan.quark.cn in your browser</span></li>
+      <li><span class="dot">2</span><span>F12 → Network, reload, click the first request</span></li>
+      <li><span class="dot">3</span><span>Copy its <b>Cookie</b> request header here</span></li>
+    </ol>
+    <form class="paste" id="cookieForm">
+      <a class="btn" href="https://pan.quark.cn/" target="_blank" rel="noopener noreferrer" style="align-self: flex-start">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></svg>
+        Open pan.quark.cn in a new tab
+      </a>
+      <label for="cookieInput" class="vh">Cookie</label>
+      <textarea id="cookieInput" placeholder="Paste the Cookie header: b-user-id=...; __pus=...; __puus=...; ..." required></textarea>
+      <div style="display: flex; align-items: center; gap: 12px">
+        <p id="cookieStatus" role="status"></p>
+        <button class="btn primary" type="submit" id="cookieSave" style="margin-left: auto">Save cookie</button>
+      </div>
+    </form>
+    <div class="dlg-foot"><button class="btn" id="loginCancel" type="button">Cancel</button></div>
+  </div>
+</dialog>
+
+<dialog id="settingsDlg" aria-labelledby="settingsTitle">
+  <form class="dlg" id="settingsForm">
+    <div>
+      <h2 id="settingsTitle">Download settings</h2>
+      <p>For new downloads. The speed limit and how many run at once also change for downloads already running.</p>
+    </div>
+    <fieldset class="set">
+      <legend>Where files go</legend>
+      <label for="setDir">Download folder</label>
+      <div class="pathrow">
+        <input id="setDir" name="dir" class="field text" required autocomplete="off" spellcheck="false">
+        <button class="btn" type="button" data-browse="setDir">Browse…</button>
+      </div>
+      <label class="ck"><input type="checkbox" name="keep_structure"><span>Keep the share's folder structure<span class="hint">A folder you download arrives as the same folders on disk. Off: all its files go in one folder.</span></span></label>
+      <label class="ck"><input type="checkbox" name="share_folder"><span>Put each share in its own folder<span class="hint">Save &amp; download puts the files in a folder named after the share.</span></span></label>
+    </fieldset>
+    <fieldset class="set">
+      <legend>Speed</legend>
+      <div class="num-row"><label for="setConc">Downloads at the same time</label><input id="setConc" name="concurrent" class="field text" type="number" min="1" max="10" required></div>
+      <div class="num-row"><label for="setConn">Connections per file<span class="hint">More is faster, until Quark starts refusing them.</span></label><input id="setConn" name="connections" class="field text" type="number" min="1" max="16" required></div>
+      <div class="num-row"><label for="setLimit">Speed limit in MB/s<span class="hint">0 for no limit</span></label><input id="setLimit" name="speed_limit" class="field text" type="number" min="0" max="100000" required></div>
+    </fieldset>
+    <fieldset class="set">
+      <legend>If a file with that name is already there</legend>
+      <label class="ck"><input type="radio" name="existing" value="rename"><span>Keep both<span class="hint">The new one is saved as name.1.ext. An unfinished download is resumed instead.</span></span></label>
+      <label class="ck"><input type="radio" name="existing" value="skip"><span>Skip it</span></label>
+      <label class="ck"><input type="radio" name="existing" value="overwrite"><span>Replace it</span></label>
+    </fieldset>
+    <fieldset class="set">
+      <legend>When downloads finish</legend>
+      <label class="ck"><input type="checkbox" name="notify"><span>Show a notification<span class="hint">While this page is open.</span></span></label>
+      <label class="ck"><input type="checkbox" name="open_when_done"><span>Open the folder they went into</span></label>
+    </fieldset>
+    <details class="set">
+      <summary>Advanced: retries and timeouts</summary>
+      <div class="adv">
+        <label>Retries (0: no end)<input name="retries" class="field text" type="number" min="0" max="100" required></label>
+        <label>Wait between retries, s<input name="retry_wait" class="field text" type="number" min="0" max="600" required></label>
+        <label>Connect timeout, s<input name="connect_timeout" class="field text" type="number" min="1" max="600" required></label>
+        <label>Piece size, MB<input name="piece_mb" class="field text" type="number" min="1" max="1024" required></label>
+      </div>
+    </details>
+    <p class="status" id="settingsStatus" role="status"></p>
+    <div class="dlg-foot">
+      <button class="link" type="button" id="settingsReset" style="margin-right: auto">Reset to defaults</button>
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn primary" type="submit" id="settingsSave">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlOptsDlg" aria-labelledby="dlOptsTitle">
+  <form class="dlg" id="dlOptsForm">
+    <div><h2 id="dlOptsTitle"></h2><p id="dlOptsText"></p></div>
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <label for="dlOptsDir" style="font-weight: 500">Download to</label>
+      <div class="pathrow">
+        <input id="dlOptsDir" class="field text" required autocomplete="off" spellcheck="false">
+        <button class="btn" type="button" data-browse="dlOptsDir">Browse…</button>
+      </div>
+      <div class="recent" id="dlOptsRecent"></div>
+      <label class="ck"><input type="checkbox" id="dlOptsSub"><span>In a folder named after the share<span class="hint" id="dlOptsSubHint"></span></span></label>
+      <label class="ck"><input type="checkbox" id="dlOptsPaused"><span>Add them paused: I'll start them myself</span></label>
+    </div>
+    <p class="status" id="dlOptsStatus" role="status"></p>
+    <div class="dlg-foot">
+      <button class="btn" type="button" data-close>Cancel</button>
+      <button class="btn primary" type="submit">Save &amp; download</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const ROOT = { fid: "0", name: "My Drive" };
+const state = {
+  share: null,                 // {pwd_id, stoken}
+  sharePath: [], shareItems: [], shareSel: new Set(),
+  drivePath: [ROOT], driveItems: [], driveSel: new Set(),
+  driveFilter: "", driveSort: { key: "name", dir: 1 },
+  dest: [ROOT],                // folder shared files are saved into
+  user: null, busy: false,
+  settings: null, settingDefaults: null,  // download settings, from the server
+};
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {
+    method: "POST", body: JSON.stringify(body),
+    headers: { "content-type": "application/json", "x-quark-ui": "1" },
+  };
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (data.login) loginEnded(data.error);
+  if (!r.ok || data.error) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+// The saved login is missing or Quark stopped accepting it: say so once, in a banner, not per action.
+function loginEnded(message) {
+  setUser(null);
+  $("#loginBannerText").textContent = message;
+  $("#loginBanner").hidden = false;
+  showLoggedOutDrive();
+}
+
+let toastTimer;
+function toast(msg, err = false) {
+  if (!$("#loginBanner").hidden && msg === $("#loginBannerText").textContent) return;  // already in the banner
+  const t = $("#toast");
+  t.textContent = msg; t.className = err ? "err" : ""; t.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.style.display = "none"), err ? 6000 : 3500);
+}
+
+const fmtSize = n => {
+  if (!n) return "";
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
+};
+const pad = n => String(n).padStart(2, "0");
+const fmtDate = ms => {
+  if (!ms) return "";
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+// ---------------- icons
+const svg = (body, extra = "") => `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" ${extra}>${body}</svg>`;
+const ICON = {
+  folder: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    'fill="var(--tint-2)" stroke="var(--accent)" stroke-width="1.8"'),
+  video: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>',
+    'fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linejoin="round"'),
+  image: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/>',
+    'fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linejoin="round"'),
+  audio: svg('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+    'fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linejoin="round"'),
+  archive: svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v4m0 3v2m0 3v1"/>',
+    'fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linecap="round"'),
+  file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+    'fill="none" stroke="var(--muted)" stroke-width="1.8" stroke-linejoin="round"'),
+};
+const KIND = [
+  [/\.(mp4|mkv|avi|mov|wmv|flv|webm|m4v|ts|rmvb|mpg|mpeg)$/i, "video"],
+  [/\.(jpe?g|png|gif|webp|bmp|heic|svg|avif)$/i, "image"],
+  [/\.(mp3|flac|wav|aac|m4a|ogg|ape)$/i, "audio"],
+  [/\.(zip|rar|7z|tar|gz|bz2|xz)$/i, "archive"],
+];
+const iconFor = f => ICON[f.dir ? "folder" : (KIND.find(([re]) => re.test(f.name)) || [, "file"])[1]];
+
+// ---------------- rendering
+function renderTable(el, items, sel, { dates, onOpen, onChange, sort, onSort, empty = "This folder is empty." }) {
+  if (!items.length) { emptyState(el, esc(empty)); return; }
+  const all = items.every(f => sel.has(f.fid));
+  const head = (key, label, cls = "") => {
+    if (!onSort) return `<th scope="col" class="${cls}">${label}</th>`;
+    const on = sort.key === key, arrow = on ? (sort.dir > 0 ? " ↑" : " ↓") : "";
+    return `<th scope="col" class="${cls}" aria-sort="${on ? (sort.dir > 0 ? "ascending" : "descending") : "none"}">`
+         + `<button type="button" class="sort" data-sort="${key}">${label}${arrow}</button></th>`;
+  };
+  el.innerHTML = `<table class="t"><thead><tr>
+      <th scope="col" style="width: 6%"><input type="checkbox" aria-label="Select all" ${all ? "checked" : ""}></th>
+      ${head("name", "Name")}${head("size", "Size", "num")}${dates ? '<th scope="col" class="date">Modified</th>' : ""}
+    </tr></thead><tbody>${items.map((f, i) => `
+    <tr class="${sel.has(f.fid) ? "sel" : ""}">
+      <td><input type="checkbox" data-i="${i}" aria-label="Select ${esc(f.name)}" ${sel.has(f.fid) ? "checked" : ""}></td>
+      <td class="name">${f.dir
+        ? `<button type="button" class="item" data-open="${i}">${iconFor(f)}${esc(f.name)}</button>`
+        : `<span class="item">${iconFor(f)}${esc(f.name)}</span>`}</td>
+      <td class="num">${f.dir ? (f.count != null ? plural(f.count, "item") : "") : fmtSize(f.size)}</td>
+      ${dates ? `<td class="date">${fmtDate(f.updated_at)}</td>` : ""}
+    </tr>`).join("")}</tbody></table>`;
+  el.querySelector("thead input").onchange = e => {
+    items.forEach(f => e.target.checked ? sel.add(f.fid) : sel.delete(f.fid)); onChange();
+  };
+  el.querySelectorAll("tbody input").forEach(cb => cb.onchange = () => {
+    const f = items[cb.dataset.i];
+    cb.checked ? sel.add(f.fid) : sel.delete(f.fid);
+    cb.closest("tr").classList.toggle("sel", cb.checked);
+    el.querySelector("thead input").checked = items.every(x => sel.has(x.fid));
+    updateFooters();
+  });
+  el.querySelectorAll("[data-open]").forEach(b => b.onclick = () => onOpen(items[b.dataset.open]));
+  el.querySelectorAll("[data-sort]").forEach(b => b.onclick = () => onSort(b.dataset.sort));
+}
+
+function renderCrumbs(el, path, onJump, always = false) {
+  el.innerHTML = path.length < 2 && !always ? "" : path.map((p, i) => i === path.length - 1
+    ? `<span class="here" aria-current="page">${esc(p.name)}</span>`
+    : `<button type="button" class="link" data-i="${i}">${esc(p.name)}</button><span aria-hidden="true">/</span>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => onJump(+b.dataset.i));
+}
+
+function emptyState(el, html, error = false, action = "") {
+  el.innerHTML = `<div class="empty${error ? " error" : ""}"><p></p>${action}</div>`;
+  el.querySelector("p").innerHTML = html;
+}
+
+// ---------------- share pane
+function renderShare() {
+  $("#srcTitle").textContent = state.sharePath[0]?.name || "No share open";
+  renderCrumbs($("#srcCrumbs"), state.sharePath, i => loadShare(state.sharePath.slice(0, i + 1)));
+  renderTable($("#srcList"), state.shareItems, state.shareSel, {
+    dates: true, onChange: renderShare,
+    onOpen: f => loadShare([...state.sharePath, { fid: f.fid, name: f.name }]),
+  });
+  updateFooters();
+}
+
+async function loadShare(path) {
+  const { pwd_id, stoken } = state.share;
+  try {
+    const r = await api(`/api/share/list?${new URLSearchParams({ pwd_id, stoken, pdir_fid: path.at(-1).fid })}`);
+    state.sharePath = path; state.shareItems = r.items; state.shareSel.clear(); renderShare();
+  } catch (e) { toast(e.message, true); }
+}
+
+$("#linkForm").onsubmit = async e => {
+  e.preventDefault();
+  const btn = $("#openBtn");
+  btn.disabled = true;
+  emptyState($("#srcList"), "Opening share…");
+  try {
+    const r = await api("/api/share/open", { url: $("#linkUrl").value.trim(), passcode: $("#passcode").value.trim() });
+    state.share = { pwd_id: r.pwd_id, stoken: r.stoken };
+    state.sharePath = [{ fid: "0", name: r.title || "Shared files" }];
+    state.shareItems = r.items; state.shareSel.clear(); renderShare();
+  } catch (err) {
+    state.share = null; state.sharePath = []; state.shareItems = []; state.shareSel.clear();
+    $("#srcTitle").textContent = "No share open"; $("#srcCrumbs").innerHTML = "";
+    emptyState($("#srcList"), esc(err.message), true); updateFooters();
+  } finally { btn.disabled = false; }
+};
+
+// ---------------- drive pane
+// The open folder as shown: filtered by name, folders first, sorted by the chosen column.
+function driveView() {
+  const q = state.driveFilter.trim().toLowerCase(), { key, dir } = state.driveSort;
+  const amount = f => f.dir ? (f.count || 0) : (f.size || 0);
+  const cmp = key === "size" ? (a, b) => amount(a) - amount(b)
+                             : (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+  return state.driveItems.filter(f => !q || f.name.toLowerCase().includes(q))
+                         .sort((a, b) => (b.dir - a.dir) || dir * cmp(a, b));
+}
+
+function renderDrive() {
+  $("#driveTitle").textContent = state.drivePath.at(-1).name;
+  renderCrumbs($("#driveCrumbs"), state.drivePath, i => loadDrive(state.drivePath.slice(0, i + 1)));
+  renderTable($("#driveList"), driveView(), state.driveSel, {
+    dates: false, onChange: renderDrive, sort: state.driveSort,
+    empty: state.driveFilter.trim() ? "Nothing here matches the filter." : "This folder is empty.",
+    onSort: key => {
+      const s = state.driveSort;
+      state.driveSort = { key, dir: s.key === key ? -s.dir : 1 }; renderDrive();
+    },
+    onOpen: f => loadDrive([...state.drivePath, { fid: f.fid, name: f.name }]),
+  });
+  updateFooters();
+}
+
+async function loadDrive(path = state.drivePath) {
+  if (!state.user) return;
+  try {
+    const r = await api(`/api/drive/list?pdir_fid=${encodeURIComponent(path.at(-1).fid)}`);
+    if (path !== state.drivePath) { state.driveFilter = ""; $("#driveFilter").value = ""; }  // a new folder starts unfiltered
+    state.drivePath = path; state.driveItems = r.items; state.driveSel.clear(); renderDrive();
+  } catch (e) { toast(e.message, true); }
+}
+$("#driveFilter").oninput = e => {
+  state.driveFilter = e.target.value;
+  const shown = new Set(driveView().map(f => f.fid));  // never act on ticked items the filter hides
+  [...state.driveSel].forEach(fid => shown.has(fid) || state.driveSel.delete(fid));
+  renderDrive();
+};
+$("#refreshBtn").onclick = () => loadDrive();
+
+function showLoggedOutDrive() {
+  state.drivePath = [ROOT]; state.driveItems = []; state.driveSel.clear();
+  $("#driveTitle").textContent = "My Drive"; $("#driveCrumbs").innerHTML = "";
+  emptyState($("#driveList"), "Log in to browse your drive and save files into it.", false,
+             '<button type="button" class="btn primary">Log in</button>');
+  $("#driveList button").onclick = openLogin;
+  updateFooters();
+}
+
+// ---------------- footers & actions
+function selection(items, sel) {
+  const picked = items.filter(f => sel.has(f.fid));
+  const files = picked.filter(f => !f.dir);
+  return { picked, files, size: files.reduce((n, f) => n + (f.size || 0), 0) };
+}
+
+function countLabel({ picked, size }) {
+  return `<b>${picked.length} selected</b>${size ? ` <span>· ${fmtSize(size)}</span>` : ""}`;
+}
+
+function updateFooters() {
+  const s = selection(state.shareItems, state.shareSel);
+  $("#srcCount").innerHTML = countLabel(s);
+  $("#destPath").textContent = state.dest.map(p => p.name).join(" / ");
+  const blocked = state.busy || !s.picked.length;
+  $("#saveBtn").disabled = blocked;
+  $("#dlShareBtn").disabled = $("#dlShareMore").disabled = blocked;
+  $("#dlShareBtn").title = "Saves to your drive first, then downloads; folders keep their structure";
+
+  const d = selection(state.driveItems, state.driveSel);
+  $("#driveCount").innerHTML = countLabel(d);
+  $("#dlDriveBtn").disabled = !d.picked.length;
+  $("#renameBtn").disabled = d.picked.length !== 1;
+  $("#moveBtn").disabled = $("#deleteBtn").disabled = !d.picked.length;
+  $("#dlDriveBtn").className = d.picked.length ? "btn small primary" : "btn small";
+}
+
+// ---------------- downloads (aria2)
+// fids are files or folders inside the drive folder pdir_fid; the server expands folders.
+// opts: {dir, subfolder, paused} for this batch; dir and subfolder default to the settings' folder.
+async function download(fids, pdir_fid, opts = {}) {
+  toast("Preparing download…");
+  try {
+    const r = await api("/api/downloads", { fids, pdir_fid, ...opts });
+    const skipped = r.skipped ? `; ${plural(r.skipped, "file")} skipped, already there` : "";
+    toast(r.added ? `Downloading ${plural(r.added, "file")} into ${r.dir}${skipped}`
+                  : `Nothing to download: ${plural(r.skipped, "file")} already there`);
+  } catch (e) { toast(e.message, true); }
+  refreshDownloads();
+}
+
+const ICON_PAUSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>';
+const ICON_PLAY = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>';
+const ICON_RETRY = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>';
+const ICON_X = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+
+function fmtEta(t) {
+  if (!t.speed || !t.total) return "";
+  const s = Math.round((t.total - t.done) / t.speed);
+  return s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m left`
+       : s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s left` : `${s}s left`;
+}
+
+function dlMeta(t) {
+  const size = t.total ? `${fmtSize(t.done) || "0 B"} of ${fmtSize(t.total)}` : "";
+  switch (t.status) {
+    case "active": return [size, t.speed ? `${fmtSize(t.speed)}/s` : "connecting…", fmtEta(t)].filter(Boolean).join(" · ");
+    case "waiting": return "Queued";
+    case "paused": return `Paused · ${size}`;
+    case "complete": return `Done · ${fmtSize(t.total)}`;
+    case "error": return `Failed: ${t.error || "unknown error"}`;
+    default: return t.status;
+  }
+}
+
+// When everything running has finished: a notification and the folder, as the settings say.
+let dlDone = null, dlFinished = 0, dlRunning = false;
+function watchFinished(tasks) {
+  const done = new Set(tasks.filter(t => t.status === "complete").map(t => t.gid));
+  if (dlDone) dlFinished += [...done].filter(gid => !dlDone.has(gid)).length;  // not counted on the first look
+  dlDone = done;
+  const running = tasks.some(t => t.status === "active" || t.status === "waiting");
+  if (dlRunning && !running && dlFinished) {
+    const failed = tasks.filter(t => t.status === "error").length;
+    const text = `${plural(dlFinished, "file")} downloaded${failed ? `, ${failed} failed` : ""}`;
+    if (state.settings?.notify && window.Notification?.permission === "granted") new Notification("Downloads finished", { body: text });
+    else toast(text);
+    if (state.settings?.open_when_done) api("/api/downloads/open-folder", { last: true }).catch(e => toast(e.message, true));
+  }
+  if (!running) dlFinished = 0;
+  dlRunning = running;
+}
+
+let dlTimer;
+async function refreshDownloads() {
+  clearTimeout(dlTimer);
+  let r;
+  try { r = await api("/api/downloads"); } catch { dlTimer = setTimeout(refreshDownloads, 5000); return; }
+  const tasks = r.tasks.filter(t => t.status !== "removed");
+  watchFinished(tasks);
+  $("#downloads").hidden = !tasks.length;
+  $("#dlDir").textContent = $("#dlDir").title = r.dir;
+  $("#dlList").innerHTML = tasks.map(t => {
+    const pct = t.total ? Math.min(100, t.done / t.total * 100) : 0;
+    const live = ["active", "waiting", "paused"].includes(t.status);
+    return `<div class="dl">
+      <div class="dl-name">${iconFor({ name: t.name })}<span title="${esc(t.name)}">${esc(t.name)}</span></div>
+      <div class="bar ${t.status}" role="progressbar" aria-label="${esc(t.name)}" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><div style="width: ${pct}%"></div></div>
+      <div class="dl-meta${t.status === "error" ? " error" : ""}">${esc(dlMeta(t))}</div>
+      <div class="dl-actions">
+        ${live && t.status !== "waiting" ? `<button class="btn icon small" data-act="${t.status === "paused" ? "resume" : "pause"}" data-gid="${t.gid}" aria-label="${t.status === "paused" ? "Resume" : "Pause"} ${esc(t.name)}">${t.status === "paused" ? ICON_PLAY : ICON_PAUSE}</button>` : ""}
+        ${t.status === "error" ? `<button class="btn icon small" data-act="retry" data-gid="${t.gid}" aria-label="Retry ${esc(t.name)}">${ICON_RETRY}</button>` : ""}
+        <button class="btn icon small" data-act="remove" data-gid="${t.gid}" aria-label="${live ? "Cancel" : "Remove"} ${esc(t.name)} from the list">${ICON_X}</button>
+      </div>
+    </div>`;
+  }).join("");
+  $("#dlList").querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api("/api/downloads/control", { action: b.dataset.act, gid: b.dataset.gid }); }
+    catch (e) { toast(e.message, true); }
+    refreshDownloads();
+  });
+  // Poll quickly while something is moving, slowly otherwise.
+  dlTimer = setTimeout(refreshDownloads, tasks.some(t => t.status === "active" || t.status === "waiting") ? 1000 : 10000);
+}
+
+$("#dlOpen").onclick = () => api("/api/downloads/open-folder", {}).catch(e => toast(e.message, true));
+$("#dlClear").onclick = () => api("/api/downloads/clear", {}).then(refreshDownloads, e => toast(e.message, true));
+
+async function saveSelected() {
+  const dest = state.dest.at(-1);
+  if (!state.user) { openLogin(); return []; }
+  const items = selection(state.shareItems, state.shareSel).picked;
+  state.busy = true; updateFooters();
+  toast(`Saving ${plural(items.length, "item")} into ${dest.name}…`);
+  try {
+    const r = await api("/api/share/save", {
+      ...state.share, fids: items.map(f => f.fid), tokens: items.map(f => f.token), to_pdir_fid: dest.fid,
+    });
+    toast(`Saved ${plural(r.saved_fids.length, "item")} into ${dest.name}`);
+    if (state.drivePath.at(-1).fid === dest.fid) loadDrive();
+    return r.saved_fids;
+  } catch (e) { toast(e.message, true); return []; }
+  finally { state.busy = false; updateFooters(); }
+}
+
+$("#saveBtn").onclick = () => saveSelected();
+// opts as for download(); without them the settings decide, a folder named after the share included.
+async function saveAndDownload(opts) {
+  const dest = state.dest.at(-1);
+  opts ??= state.settings?.share_folder ? { subfolder: state.sharePath[0].name } : {};
+  const fids = await saveSelected();
+  if (fids.length) await download(fids, dest.fid, opts);
+}
+$("#dlShareBtn").onclick = () => saveAndDownload();
+$("#dlDriveBtn").onclick = () =>
+  download(selection(state.driveItems, state.driveSel).picked.map(f => f.fid), state.drivePath.at(-1).fid);
+
+// ---------------- download settings
+const looksLikeFullPath = p => /^([a-z]:[\\/]|\\\\|\/)/i.test(p.trim());
+
+// Browse… buttons: Windows' folder dialog, opened by the server, fills the input named in data-browse.
+document.querySelectorAll("[data-browse]").forEach(b => b.onclick = async () => {
+  const input = document.getElementById(b.dataset.browse), status = b.closest("form").querySelector(".status");
+  b.disabled = true; setStatus(status, "Choose the folder in the window that opened…");
+  try {
+    const r = await api("/api/pick-folder", { start: input.value });
+    if (r.dir) input.value = r.dir;
+    setStatus(status, "");
+  } catch (e) { setStatus(status, e.message, true); }
+  finally { b.disabled = false; }
+});
+
+function fillSettings(s) {
+  for (const el of $("#settingsForm").elements) {
+    if (!el.name) continue;
+    if (el.type === "checkbox") el.checked = !!s[el.name];
+    else if (el.type === "radio") el.checked = s[el.name] === el.value;
+    else el.value = s[el.name];
+  }
+}
+function readSettings() {
+  const s = {};
+  for (const el of $("#settingsForm").elements) {
+    if (!el.name) continue;
+    if (el.type === "checkbox") s[el.name] = el.checked;
+    else if (el.type !== "radio" || el.checked) s[el.name] = el.value;
+  }
+  return s;
+}
+
+$("#settingsBtn").onclick = () => {
+  if (!state.settings) return toast("The settings have not loaded yet.", true);
+  fillSettings(state.settings); setStatus($("#settingsStatus"), "");
+  $("#settingsDlg").showModal();
+};
+$("#settingsReset").onclick = () => fillSettings(state.settingDefaults);
+$("#settingsForm").onsubmit = e => {
+  e.preventDefault();
+  const s = readSettings();
+  if (!looksLikeFullPath(s.dir)) return setStatus($("#settingsStatus"), "Give the download folder as a full path, like D:\\Downloads.", true);
+  // Asked now, while the click still counts as the user's: browsers refuse to ask later.
+  if (s.notify && window.Notification?.permission === "default") Notification.requestPermission();
+  runIn($("#settingsSave"), $("#settingsStatus"), async () => {
+    state.settings = (await api("/api/settings", s)).settings;
+    toast("Download settings saved");
+  }, () => $("#settingsDlg").close());
+};
+
+// ---------------- Save & download to another folder
+// Folders used before, newest first: shares often go to different folders.
+const recentDirs = () => { try { return JSON.parse(localStorage.getItem("recentDirs")) || []; } catch { return []; } };
+function rememberDir(dir) {
+  const key = d => d.toLowerCase().replace(/[\\/]+$/, "");
+  localStorage.setItem("recentDirs", JSON.stringify([dir, ...recentDirs().filter(d => key(d) !== key(dir))].slice(0, 6)));
+}
+
+function showSubHint() {
+  const dir = $("#dlOptsDir").value.trim().replace(/[\\/]+$/, ""), name = state.sharePath[0]?.name || "";
+  $("#dlOptsSubHint").textContent = `${dir}\\${name}`;
+}
+$("#dlOptsDir").oninput = showSubHint;
+
+$("#dlShareMore").onclick = () => {
+  if (!state.user) return openLogin();
+  if (!state.settings) return toast("The settings have not loaded yet.", true);
+  const s = selection(state.shareItems, state.shareSel);
+  $("#dlOptsTitle").textContent = `Save & download ${plural(s.picked.length, "item")}`;
+  $("#dlOptsText").textContent = `${s.size ? `${fmtSize(s.size)}. ` : ""}Saved into ${state.dest.map(p => p.name).join(" / ")} first, then downloaded to this computer.`;
+  $("#dlOptsDir").value = state.settings.dir;
+  const recent = recentDirs().filter(d => d !== state.settings.dir);
+  $("#dlOptsRecent").innerHTML = recent.length ? `<span>Recent:</span>` + recent.map((d, i) =>
+    `<button type="button" data-i="${i}" title="${esc(d)}">${esc(d)}</button>`).join("") : "";
+  $("#dlOptsRecent").querySelectorAll("button").forEach(b => b.onclick = () => {
+    $("#dlOptsDir").value = recent[b.dataset.i]; showSubHint();
+  });
+  $("#dlOptsSub").checked = state.settings.share_folder;
+  $("#dlOptsPaused").checked = false;
+  showSubHint(); setStatus($("#dlOptsStatus"), "");
+  $("#dlOptsDlg").showModal();
+};
+$("#dlOptsForm").onsubmit = e => {
+  e.preventDefault();
+  const dir = $("#dlOptsDir").value.trim();
+  if (!looksLikeFullPath(dir)) return setStatus($("#dlOptsStatus"), "Give the folder as a full path, like D:\\Downloads.", true);
+  const opts = { dir, paused: $("#dlOptsPaused").checked };
+  if ($("#dlOptsSub").checked) opts.subfolder = state.sharePath[0].name;
+  if (dir !== state.settings.dir) rememberDir(dir);
+  $("#dlOptsDlg").close();
+  saveAndDownload(opts);
+};
+
+// ---------------- small dialogs
+document.querySelectorAll("dialog [data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
+
+function setStatus(el, text, error = false) {
+  el.textContent = text; el.className = error ? "status error" : "status";
+}
+
+// run() does the work; the dialog closes when it succeeds and shows its error otherwise.
+async function runIn(button, status, run, close) {
+  button.disabled = true; setStatus(status, "Working…");
+  try { await run(); close(); }
+  catch (e) { setStatus(status, e.message, true); }
+  finally { button.disabled = false; }
+}
+
+function askName({ title, value = "", ok, run }) {
+  const dlg = $("#nameDlg"), input = $("#nameInput");
+  $("#nameTitle").textContent = title; $("#nameOk").textContent = ok; setStatus($("#nameStatus"), "");
+  input.value = value;
+  dlg.showModal();
+  const dot = value.lastIndexOf(".");
+  input.setSelectionRange(0, dot > 0 ? dot : value.length);  // the name without its extension
+  $("#nameForm").onsubmit = e => {
+    e.preventDefault();
+    runIn($("#nameOk"), $("#nameStatus"), () => run(input.value.trim()), () => dlg.close());
+  };
+}
+
+function confirmAction({ title, text, ok, run }) {
+  const dlg = $("#confirmDlg");
+  $("#confirmTitle").textContent = title; $("#confirmText").textContent = text;
+  $("#confirmOk").textContent = ok; setStatus($("#confirmStatus"), "");
+  $("#confirmOk").onclick = () => runIn($("#confirmOk"), $("#confirmStatus"), run, () => dlg.close());
+  dlg.showModal();
+}
+
+// Browse the drive's folders. Resolves the chosen path ([{fid, name}, ...]) or null when cancelled.
+// Folders in `exclude` cannot be entered, so a folder is never moved into itself.
+function pickFolder({ title, ok, start = [ROOT], exclude = new Set() }) {
+  return new Promise(resolve => {
+    const dlg = $("#folderDlg");
+    let path = start, chosen = null, created = false;
+    $("#folderTitle").textContent = title; $("#folderOk").textContent = ok;
+    $("#folderCrumbs").innerHTML = $("#folderList").innerHTML = "";  // nothing left from the last use
+    const show = async p => {
+      $("#folderOk").disabled = true;  // choose only a folder that has loaded
+      setStatus($("#folderStatus"), "Loading…");
+      try {
+        const r = await api(`/api/drive/list?pdir_fid=${encodeURIComponent(p.at(-1).fid)}`);
+        path = p;
+        const dirs = r.items.filter(f => f.dir && !exclude.has(f.fid));
+        renderCrumbs($("#folderCrumbs"), path, i => show(path.slice(0, i + 1)), true);
+        $("#folderList").innerHTML = dirs.length
+          ? dirs.map((f, i) => `<button type="button" data-i="${i}">${iconFor(f)}${esc(f.name)}</button>`).join("")
+          : '<div class="empty"><p>No folders inside.</p></div>';
+        $("#folderList").querySelectorAll("button").forEach(b => b.onclick = () => {
+          const f = dirs[b.dataset.i]; show([...path, { fid: f.fid, name: f.name }]);
+        });
+        setStatus($("#folderStatus"), "");
+        $("#folderOk").disabled = false;
+      } catch (e) {
+        setStatus($("#folderStatus"), e.message, true);
+        if (p.length > 1 && p === start) show([ROOT]);  // a remembered folder that no longer exists
+      }
+    };
+    $("#folderNew").onclick = () => askName({ title: "New folder", ok: "Create", run: async name => {
+      const r = await api("/api/drive/mkdir", { pdir_fid: path.at(-1).fid, name });
+      created = true;
+      await show([...path, { fid: r.fid, name }]);
+    } });
+    $("#folderOk").onclick = () => { chosen = path; dlg.close(); };
+    dlg.onclose = () => { if (created) loadDrive(); resolve(chosen); };
+    dlg.showModal();
+    show(start);
+  });
+}
+
+// ---------------- save destination (remembered per account)
+function loadDest() {
+  try { state.dest = JSON.parse(localStorage.getItem(`dest:${state.user}`)) || [ROOT]; }
+  catch { state.dest = [ROOT]; }
+  updateFooters();
+}
+function setDest(path) {
+  state.dest = path;
+  localStorage.setItem(`dest:${state.user}`, JSON.stringify(path));
+  updateFooters();
+}
+$("#destBtn").onclick = async () => {
+  if (!state.user) return openLogin();
+  const p = await pickFolder({ title: "Save shared files into", ok: "Save here", start: state.dest });
+  if (p) setDest(p);
+};
+
+// ---------------- drive actions
+const pickedDrive = () => selection(state.driveItems, state.driveSel).picked;
+
+$("#newFolderBtn").onclick = () => {
+  if (!state.user) return openLogin();
+  askName({ title: "New folder", ok: "Create", run: async name => {
+    await api("/api/drive/mkdir", { pdir_fid: state.drivePath.at(-1).fid, name });
+    await loadDrive();
+  } });
+};
+
+$("#renameBtn").onclick = () => {
+  const [f] = pickedDrive();
+  askName({ title: `Rename ${f.dir ? "folder" : "file"}`, value: f.name, ok: "Rename", run: async name => {
+    if (name === f.name) return;
+    await api("/api/drive/rename", { fid: f.fid, name });
+    await loadDrive();
+  } });
+};
+
+$("#moveBtn").onclick = async () => {
+  const items = pickedDrive(), here = state.drivePath.at(-1).fid;
+  const p = await pickFolder({ title: `Move ${plural(items.length, "item")} to`, ok: "Move here", start: state.drivePath,
+                               exclude: new Set(items.filter(f => f.dir).map(f => f.fid)) });
+  if (!p) return;
+  if (p.at(-1).fid === here) return toast("Already in this folder.");
+  try {
+    await api("/api/drive/move", { fids: items.map(f => f.fid), to_pdir_fid: p.at(-1).fid });
+    toast(`Moved ${plural(items.length, "item")} into ${p.at(-1).name}`);
+  } catch (e) { toast(e.message, true); }
+  loadDrive();
+};
+
+$("#deleteBtn").onclick = () => {
+  const items = pickedDrive();
+  confirmAction({
+    title: `Delete ${items.length === 1 ? `“${items[0].name}”` : plural(items.length, "item")}?`,
+    text: "They go to Quark's recycle bin, from where you can restore them on pan.quark.cn for a while.",
+    ok: "Delete",
+    run: async () => {
+      await api("/api/drive/delete", { fids: items.map(f => f.fid) });
+      const gone = new Set(items.map(f => f.fid));
+      if (state.dest.some(p => gone.has(p.fid))) setDest([ROOT]);  // the save destination went with them
+      toast(`Deleted ${plural(items.length, "item")}`);
+      await loadDrive();
+    },
+  });
+};
+
+// ---------------- account & login
+function setUser(name) {
+  state.user = name || null;
+  $("#avatar").hidden = !name;
+  $("#avatar").textContent = name ? [...name][0].toUpperCase() : "";
+  $("#whoName").textContent = name || "Not signed in";
+  $("#whoState").textContent = name ? "Signed in" : "Log in to save or download";
+  $("#loginBtn").textContent = name ? "Switch account" : "Log in";
+  loadDest();
+}
+
+// Shown inside the dialog: a toast would sit under the modal backdrop.
+function setCookieStatus(text, error = false) {
+  $("#cookieStatus").textContent = text;
+  $("#cookieStatus").className = error ? "error" : "";
+}
+
+function openLogin() {
+  setCookieStatus("");
+  $("#cookieInput").value = "";
+  $("#loginDlg").showModal();
+}
+
+function loggedIn(name) {
+  $("#loginDlg").close(); setUser(name); loadDrive([ROOT]);
+  $("#loginBanner").hidden = true;
+  toast(`Signed in as ${name}`);
+}
+
+$("#loginBtn").onclick = openLogin;
+$("#loginCancel").onclick = () => $("#loginDlg").close();
+
+$("#cookieForm").onsubmit = async e => {
+  e.preventDefault();
+  const btn = $("#cookieSave");
+  btn.disabled = true; setCookieStatus("Checking with Quark…");
+  try { loggedIn((await api("/api/cookie", { cookie: $("#cookieInput").value })).nickname); }
+  catch (err) { setCookieStatus(err.message, true); }
+  finally { btn.disabled = false; }
+};
+
+// ---------------- start
+emptyState($("#srcList"), "Paste a Quark share link above and press <b>Open link</b>.");
+updateFooters();
+refreshDownloads();
+api("/api/settings").then(r => { state.settings = r.settings; state.settingDefaults = r.defaults; },
+                          e => toast(`Download settings: ${e.message}`, true));
+api("/api/account").then(r => {
+  setUser(r.nickname);
+  if (r.nickname) loadDrive([ROOT]); else { showLoggedOutDrive(); openLogin(); }
+}).catch(e => { setUser(null); showLoggedOutDrive(); toast(e.message, true); });
+$("#loginBannerBtn").onclick = openLogin;
+</script>
+</body>
+</html>
