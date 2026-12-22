@@ -402,6 +402,7 @@ ROOTS = {}  # gid -> the folder its batch went into, so the panel names files fr
 LAST_ROOT = None  # the folder of the latest batch: "open the folder when done" opens it
 DOWNLOADS_PATH = os.path.join(HERE, "downloads.json")
 AUTO_RETRIED = set()  # fids already retried once without being asked
+RETRIED_AS = {}  # old gid -> new gid: a click from a page that has not seen a retry yet acts on its new gid
 RETRY_LOCK = threading.RLock()
 MAX_FILES = 5000
 
@@ -518,10 +519,15 @@ def retry_download(gid):
         if not ARIA2.busy():
             ARIA2.restart()
         start_downloads([{**entry, "paused": False}])
+        new = next((g for g, e in DOWNLOADS.items() if e["fid"] == entry["fid"] and e["dir"] == entry["dir"]), None)
+        if new:
+            RETRIED_AS[gid] = new
 
 
 def control_download(action, gid):
     with RETRY_LOCK:
+        while gid in RETRIED_AS and gid not in DOWNLOADS:
+            gid = RETRIED_AS[gid]
         if action == "retry":
             return retry_download(gid)
         if action == "remove":  # forget it even if aria2 is slow to let go, so it never comes back

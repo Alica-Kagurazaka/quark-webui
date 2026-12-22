@@ -67,15 +67,15 @@
   .who span { color: var(--muted); }
 
   /* panes */
-  main { flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; padding: 24px;
+  main { flex: 1; width: 100%; max-width: 2560px; margin: 0 auto; padding: 24px;
          display: flex; flex-wrap: wrap; gap: 20px; align-items: stretch; }
   section { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
             display: flex; flex-direction: column; overflow: hidden; min-height: 520px; }
   /* Fixed-height panes: the file lists scroll inside them instead of stretching the page. */
   #src, #drive, #downloads { height: max(520px, calc(100dvh - 125px)); }
-  #src { flex: 999 1 440px; }
-  #drive { flex: 1 1 360px; }
-  #downloads { flex: 1 1 320px; }
+  #src { flex: 4 1 440px; }
+  #drive { flex: 3 1 360px; }
+  #downloads { flex: 3 1 320px; }
   .dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center;
         padding: 12px 20px; border-top: 1px solid var(--row); }
   .dl-name { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 500; }
@@ -292,14 +292,14 @@
       <button class="btn small" id="dlDriveBtn" type="button" disabled>Download</button>
     </div>
   </section>
-  <section id="downloads" aria-labelledby="dlTitle" hidden>
+  <section id="downloads" aria-labelledby="dlTitle">
     <div class="pane-head">
       <div>
         <div class="eyebrow">Downloads · aria2</div>
         <h2 id="dlTitle">Downloads</h2>
       </div>
     </div>
-    <div class="list" id="dlList" aria-live="polite"></div>
+    <div class="list" id="dlList" aria-live="polite"><div class="empty"><p>Nothing downloading yet. Files you download from My Drive show up here.</p></div></div>
     <div class="pane-foot">
       <span class="muted" id="dlDir" style="flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"></span>
       <button class="btn small" id="dlOpen" type="button">Open folder</button>
@@ -754,7 +754,7 @@ async function refreshDownloads() {
   try { r = await api("/api/downloads"); } catch { dlTimer = setTimeout(refreshDownloads, 5000); return; }
   const tasks = r.tasks.filter(t => t.status !== "removed");
   watchFinished(tasks);
-  $("#downloads").hidden = !tasks.length;
+  $("#dlClear").disabled = !tasks.some(t => !["active", "waiting", "paused"].includes(t.status));
   $("#dlDir").textContent = $("#dlDir").title = r.dir;
   $("#dlList").innerHTML = tasks.map(t => {
     const pct = t.total ? Math.min(100, t.done / t.total * 100) : 0;
@@ -770,6 +770,7 @@ async function refreshDownloads() {
       </div>
     </div>`;
   }).join("");
+  if (!tasks.length) emptyState($("#dlList"), "Nothing downloading yet. Files you download from My Drive show up here.");
   $("#dlList").querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
     b.disabled = true;
     try { await api("/api/downloads/control", { action: b.dataset.act, gid: b.dataset.gid }); }
