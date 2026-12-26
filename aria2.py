@@ -199,9 +199,12 @@ class Aria2:
             raise Aria2Error("aria2 did not remove the download.")
         raise Aria2Error(f"unknown action {action}")
 
-    def clear_finished(self):
+    def clear_finished(self, keep=()):
+        """Forget the downloads that have ended, except the gids in keep."""
         if self.proc and self.proc.poll() is None:
-            self._rpc("aria2.purgeDownloadResult")
+            for t in self._rpc("aria2.tellStopped", 0, 10000, ["gid"]):
+                if t["gid"] not in keep:
+                    self._rpc("aria2.removeDownloadResult", t["gid"])
 
 
 def open_folder(path):

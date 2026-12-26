@@ -6,6 +6,7 @@ Run:  python server.py   (opens http://127.0.0.1:18792 in your default browser; 
 import email.utils
 import json
 import os
+import queue
 import re
 import sys
 import threading
@@ -19,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import aria2
 import cdn
+import integrity
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -404,6 +406,10 @@ DOWNLOADS_PATH = os.path.join(HERE, "downloads.json")
 AUTO_RETRIED = set()  # fids already retried once without being asked
 RETRIED_AS = {}  # old gid -> new gid: a click from a page that has not seen a retry yet acts on its new gid
 RETRY_LOCK = threading.RLock()
+# Finished downloads, by gid, and how they compare with Quark's checksum: {"state": "checking", "ok", "damaged" or
+# "unchecked", "entry", "path"}, plus "mtime" when damaged and "reason" when unchecked.
+CHECKS = {}
+CHECK_QUEUE = queue.Queue()
 MAX_FILES = 5000
 
 
@@ -465,6 +471,11 @@ def expand(fids, pdir_fid, root, keep_structure):
     return entries
 
 
+def _link_headers():
+    """aria2 fetches with the same cookie and client user agent the link was issued to."""
+    return {k: v for k, v in _headers(load_cookie()).items() if k != "content-type"}
+
+
 def start_downloads(entries):
     """Add the downloads to aria2. Returns how many were added and how many skipped as already there."""
     skipped = 0
@@ -473,8 +484,7 @@ def start_downloads(entries):
         skipped, entries = len(entries) - len(kept), kept
         if not entries:
             return 0, skipped
-    # aria2 fetches with the same cookie and client user agent the link was issued to.
-    headers = {k: v for k, v in _headers(load_cookie()).items() if k != "content-type"}
+    headers = _link_headers()
     urls = {fid: url for fid, url, _ in download_links([e["fid"] for e in entries])}
     proxies = {}  # one probe per download host
     with RETRY_LOCK:
@@ -508,15 +518,55 @@ def download_batch(fids, pdir_fid, folder=None, subfolder=None, paused=False):
     return {"added": added, "skipped": skipped, "dir": root}
 
 
+def check_download(gid):
+    """Compare a finished download with the checksum Quark's download server has for it."""
+    check = CHECKS.get(gid)
+    if not check:  # removed from the list meanwhile
+        return
+    try:
+        url = download_links([check["entry"]["fid"]])[0][1]  # a fresh link: the first may have expired
+        crc = cdn.crc64(url, _link_headers())
+        if crc is None:
+            result = {"state": "unchecked", "reason": "Quark sent no checksum"}
+        else:
+            mtime = os.stat(check["path"]).st_mtime_ns
+            result = {"state": "ok"} if integrity.crc64_matches(check["path"], crc) else {
+                "state": "damaged", "mtime": mtime}
+    except Exception as e:  # whatever went wrong, the worker goes on to the next file
+        result = {"state": "unchecked", "reason": str(e)}
+    check.update(result)
+
+
+def check_worker():
+    while True:
+        check_download(CHECK_QUEUE.get())
+
+
+def _remove_damaged(check):
+    """Delete a damaged download so it can be fetched again, unless the file was changed since the check."""
+    try:
+        if os.stat(check["path"]).st_mtime_ns == check["mtime"]:
+            os.remove(check["path"])
+    except FileNotFoundError:
+        pass
+
+
 def retry_download(gid):
     """Start a download again with a fresh link: after a dead server or an expired link. When nothing else is
-    running aria2 is restarted too, for fresh DNS answers. The partial file is resumed."""
+    running aria2 is restarted too, for fresh DNS answers. The partial file is resumed; a finished but damaged
+    one is deleted and fetched from the start."""
     with RETRY_LOCK:
+        check = CHECKS.get(gid)
+        if check and check["state"] == "damaged":
+            _remove_damaged(check)
+            del CHECKS[gid]
+            DOWNLOADS[gid] = {**check["entry"], "out": os.path.basename(check["path"])}
         entry = DOWNLOADS.pop(gid, None)
         if not entry:
             raise QuarkError("This download can no longer be retried; start it again from My Drive.", 400)
         ARIA2.control("remove", gid)
-        if not ARIA2.busy():
+        # A restart empties aria2's list, so not while it shows files being checked or found damaged.
+        if not ARIA2.busy() and not any(c["state"] in ("checking", "damaged") for c in CHECKS.values()):
             ARIA2.restart()
         start_downloads([{**entry, "paused": False}])
         new = next((g for g, e in DOWNLOADS.items() if e["fid"] == entry["fid"] and e["dir"] == entry["dir"]), None)
@@ -532,12 +582,21 @@ def control_download(action, gid):
             return retry_download(gid)
         if action == "remove":  # forget it even if aria2 is slow to let go, so it never comes back
             DOWNLOADS.pop(gid, None)
+            CHECKS.pop(gid, None)
             _save_downloads()
             return ARIA2.control(action, gid)
         ARIA2.control(action, gid)
         if gid in DOWNLOADS:
             DOWNLOADS[gid]["paused"] = action == "pause"
             _save_downloads()
+
+
+def clear_downloads():
+    with RETRY_LOCK:
+        checking = {gid: c for gid, c in CHECKS.items() if c["state"] == "checking"}
+        ARIA2.clear_finished(keep=checking)
+        for gid in CHECKS.keys() - checking.keys():
+            del CHECKS[gid]
 
 
 def download_status():
@@ -548,7 +607,8 @@ def download_status():
             if not entry:
                 continue
             if t["status"] == "complete":
-                del DOWNLOADS[t["gid"]]
+                CHECKS[t["gid"]] = {"state": "checking", "entry": DOWNLOADS.pop(t["gid"]), "path": t["path"]}
+                CHECK_QUEUE.put(t["gid"])
                 changed = True
             elif t["status"] == "error" and entry["fid"] not in AUTO_RETRIED:
                 AUTO_RETRIED.add(entry["fid"])  # retry each failed download once on its own
@@ -559,6 +619,16 @@ def download_status():
             tasks = ARIA2.tasks()
         for t in tasks:
             t["name"] = _shown_name(t.pop("path"), ROOTS.get(t["gid"], SETTINGS["dir"]))
+            check = CHECKS.get(t["gid"])
+            if check and t["status"] == "complete":
+                t["check"] = check["state"]
+                if check["state"] == "checking":
+                    t["status"] = "checking"
+                elif check["state"] == "damaged":
+                    t.update(status="error", error="the file is damaged (it does not match Quark's checksum). "
+                                                   "Retry deletes it and downloads it again")
+                elif check["state"] == "unchecked":
+                    t["reason"] = check["reason"]
         return {"dir": SETTINGS["dir"], "tasks": tasks}
 
 
@@ -696,7 +766,7 @@ class Handler(BaseHTTPRequestHandler):
                 control_download(b["action"], b["gid"])
                 self._json({})
             elif self.path == "/api/downloads/clear":
-                ARIA2.clear_finished()
+                clear_downloads()
                 self._json({})
             elif self.path == "/api/downloads/open-folder":
                 # Only folders the server chose: never a path from the request, which startfile could run.
@@ -744,6 +814,7 @@ if __name__ == "__main__":
     except OSError as e:
         sys.exit(f"Cannot listen on {HOST}:{PORT} ({e.strerror}). Is it already running? Set PORT to use another port.")
     print(f"Quark web UI on {url}  (Ctrl+C to stop)")
+    threading.Thread(target=check_worker, daemon=True).start()
     threading.Thread(target=restore_downloads, daemon=True).start()  # needs the server up for its tunnel
     if "--no-browser" not in sys.argv:
         webbrowser.open(url)

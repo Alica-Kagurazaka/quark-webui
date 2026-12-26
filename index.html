@@ -723,19 +723,21 @@ function dlMeta(t) {
     case "active": return [size, t.speed ? `${fmtSize(t.speed)}/s` : "connecting…", fmtEta(t)].filter(Boolean).join(" · ");
     case "waiting": return "Queued";
     case "paused": return `Paused · ${size}`;
-    case "complete": return `Done · ${fmtSize(t.total)}`;
+    case "checking": return `Checking · ${fmtSize(t.total)}`;
+    case "complete": return [`Done · ${fmtSize(t.total)}`, t.check === "ok" ? "checksum OK" : t.check === "unchecked" ? `not checked: ${t.reason}` : ""].filter(Boolean).join(" · ");
     case "error": return `Failed: ${t.error || "unknown error"}`;
     default: return t.status;
   }
 }
 
 // When everything running has finished: a notification and the folder, as the settings say.
+const dlBusy = t => ["active", "waiting", "checking"].includes(t.status);
 let dlDone = null, dlFinished = 0, dlRunning = false;
 function watchFinished(tasks) {
   const done = new Set(tasks.filter(t => t.status === "complete").map(t => t.gid));
   if (dlDone) dlFinished += [...done].filter(gid => !dlDone.has(gid)).length;  // not counted on the first look
   dlDone = done;
-  const running = tasks.some(t => t.status === "active" || t.status === "waiting");
+  const running = tasks.some(dlBusy);
   if (dlRunning && !running && dlFinished) {
     const failed = tasks.filter(t => t.status === "error").length;
     const text = `${plural(dlFinished, "file")} downloaded${failed ? `, ${failed} failed` : ""}`;
@@ -754,7 +756,7 @@ async function refreshDownloads() {
   try { r = await api("/api/downloads"); } catch { dlTimer = setTimeout(refreshDownloads, 5000); return; }
   const tasks = r.tasks.filter(t => t.status !== "removed");
   watchFinished(tasks);
-  $("#dlClear").disabled = !tasks.some(t => !["active", "waiting", "paused"].includes(t.status));
+  $("#dlClear").disabled = !tasks.some(t => !["active", "waiting", "paused", "checking"].includes(t.status));
   $("#dlDir").textContent = $("#dlDir").title = r.dir;
   $("#dlList").innerHTML = tasks.map(t => {
     const pct = t.total ? Math.min(100, t.done / t.total * 100) : 0;
@@ -778,7 +780,7 @@ async function refreshDownloads() {
     refreshDownloads();
   });
   // Poll quickly while something is moving, slowly otherwise.
-  dlTimer = setTimeout(refreshDownloads, tasks.some(t => t.status === "active" || t.status === "waiting") ? 1000 : 10000);
+  dlTimer = setTimeout(refreshDownloads, tasks.some(dlBusy) ? 1000 : 10000);
 }
 
 $("#dlOpen").onclick = () => api("/api/downloads/open-folder", {}).catch(e => toast(e.message, true));

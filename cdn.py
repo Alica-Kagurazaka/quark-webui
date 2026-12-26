@@ -31,16 +31,41 @@ def _load():
 KNOWN_GOOD = _load()  # host -> addresses that answered before, newest first (DNS rotation hides them)
 
 
-def _probe(url, ip, headers, timeout=5):
+def _head(url, ip, headers, timeout=5):
+    """The reply headers (names in lower case) of a 1-byte request for url to the server at ip."""
     u = urllib.parse.urlsplit(url)
     lines = [f"GET {u.path}?{u.query} HTTP/1.1", f"Host: {u.hostname}", "Range: bytes=0-0", "Connection: close"]
     lines += [f"{k}: {v}" for k, v in headers.items()]
     with socket.create_connection((ip, 443), timeout=timeout) as raw:
         with ssl.create_default_context().wrap_socket(raw, server_hostname=u.hostname) as s:
             s.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
-            if not s.recv(16).startswith((b"HTTP/1.1 20", b"HTTP/1.0 20")):
-                raise OSError("unexpected reply")
+            with s.makefile("rb") as reply:
+                if not reply.readline(1024).startswith((b"HTTP/1.1 20", b"HTTP/1.0 20")):
+                    raise OSError("unexpected reply")
+                found = {}
+                while (line := reply.readline(65536)).strip():
+                    name, _, value = line.decode("latin-1").partition(":")
+                    found[name.strip().lower()] = value.strip()
+    return found
+
+
+def _probe(url, ip, headers):
+    _head(url, ip, headers)
     return ip
+
+
+def crc64(url, headers):
+    """The CRC-64 the download server has for url's file, or None if it does not say."""
+    host = urllib.parse.urlsplit(url).hostname
+    try:
+        found = _head(url, PINS[host], headers)
+    except (KeyError, OSError):  # no server pinned, or it stopped answering
+        ip = choose(url, headers)
+        if not ip:
+            raise OSError("no download server answered")
+        found = _head(url, ip, headers)
+    value = found.get("x-oss-hash-crc64ecma", "")
+    return int(value) if value.isdigit() else None
 
 
 def choose(url, headers):

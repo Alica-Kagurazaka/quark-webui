@@ -22,7 +22,7 @@ echo Downloading IBM Plex into fonts\ ...
 exit /b %errorlevel%
 
 :check
-"%PYTHON%" -m py_compile server.py aria2.py cdn.py fonts.py && echo OK
+"%PYTHON%" -m py_compile server.py aria2.py cdn.py integrity.py fonts.py && echo OK
 exit /b %errorlevel%
 
 :help
